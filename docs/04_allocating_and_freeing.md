@@ -86,7 +86,7 @@ static void release(slab_cache_t *c, slab_t *s)
 {
     list_remove(list_for(c, s->inuse), s);
     if (c->dtor) {
-        /* destructor on every free object */
+        ...destructor on every free object...
     }
     s->magic = 0;
     page_free(s, SLAB_SIZE);

@@ -4,8 +4,11 @@ Object caches suit code that knows its object types. Plenty of code just needs "
 
 ```c
 void *kmalloc(size_t size);
+...
 void kfree(void *ptr);
+...
 size_t ksize(const void *ptr);
+...
 size_t kmalloc_shrink(void);
 ```
 
@@ -18,6 +21,8 @@ for (int i = 0; i < NCLASSES; i++) {
     size_t size = (size_t)KMALLOC_MIN << i;
     char name[32];
     snprintf(name, sizeof(name), "kmalloc-%zu", size);
+    /* Power-of-two strides keep every object aligned to 16 bytes, the
+     * alignment malloc promises, once the slab layout starts at 16. */
     g_classes[i] = slab_cache_create(name, size, size < 16 ? size : 16, 0, NULL, NULL, NULL);
 }
 ```
@@ -50,6 +55,7 @@ base (aligned to SLAB_SIZE)
 ```c
 size_t total = size + LARGE_HEADER;
 char *base = page_alloc(total, SLAB_SIZE);
+...
 large_t *h = (large_t *)base;
 h->magic = LARGE_MAGIC;
 h->mapped = total;

@@ -4,7 +4,9 @@ Every allocator gets its memory from the operating system somehow. Here that is 
 
 ```c
 void *page_alloc(size_t size, size_t align);
+...
 void page_free(void *ptr, size_t size);
+...
 size_t page_mapped_bytes(void);
 ```
 

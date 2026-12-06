@@ -16,7 +16,7 @@ typedef struct {
 
 With `malloc`, every use pays for setup and teardown:
 
-```c
+```c example
 conn_t *c = malloc(sizeof(conn_t));
 pthread_mutex_init(&c->lock, NULL);
 memset(c->buf, 0, sizeof(c->buf));
@@ -32,8 +32,8 @@ But a freed connection, at the moment it is freed, is already in nearly the stat
 A cache can be given a constructor and a destructor:
 
 ```c
-slab_cache_t *cache =
-    slab_cache_create("conn", sizeof(conn_t), 0, SLAB_HWCACHE_ALIGN, conn_ctor, conn_dtor, NULL);
+slab_cache_t *cache = slab_cache_create(
+    "conn", sizeof(conn_t), 0, SLAB_HWCACHE_ALIGN, conn_ctor, conn_dtor, NULL);
 ```
 
 - The **constructor** runs on every object when its slab is created, in `grow`.
@@ -41,7 +41,7 @@ slab_cache_t *cache =
 - The caller must return objects to `slab_free` in their constructed state: lock unlocked, fields reset to whatever the constructor guarantees.
 - The **destructor** runs when the slab's memory is released, in `release`, on each free object.
 
-```c
+```c example
 conn_t *c = slab_alloc(cache);  /* lock initialized, buffer zeroed */
 ... use it ...
 c->len = 0;                      /* restore what the constructor set up */
@@ -58,7 +58,7 @@ So when a cache has a constructor, the link moves past the end of the object:
 
 ```c
 if (ctor || (flags & SLAB_POISON)) {
-    c->freeptr_offset = off;   /* after the object (and red zone) */
+    c->freeptr_offset = off;
     off += sizeof(void *);
 }
 ```

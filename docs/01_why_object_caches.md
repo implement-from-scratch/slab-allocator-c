@@ -37,7 +37,7 @@ one slab: 16 KiB, aligned to 16 KiB
 
 ## The interface
 
-```c
+```c example
 slab_cache_t *cache = slab_cache_create("conn", sizeof(conn_t), 0, SLAB_HWCACHE_ALIGN,
                                         conn_ctor, conn_dtor, NULL);
 conn_t *c = slab_alloc(cache);   /* already constructed */
