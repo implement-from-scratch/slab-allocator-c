@@ -1,89 +1,109 @@
-# [System Name]
+# Slab Allocator in C
 
-[Brief 1-sentence summary of what this system does.]
+A slab allocator built from scratch: object caches in the style of Bonwick's design, the allocator Solaris and Linux use for kernel objects. It has slabs found by address masking, full, partial, and empty slab lists, constructors that run once per object, slab coloring, a cache of caches, `kmalloc` size classes, and debug checks for double frees, use after free, and overflows. It follows [memory-allocator-c](https://github.com/implement-from-scratch/memory-allocator-c). It is an educational implementation, not meant for production use.
 
 ## Architecture Overview
 
-[High-level description of the system components. Explain the main modules, their responsibilities, and how they interact with each other.]
+```text
++----------------+     +-------------------+     +----------------+
+| main.c         | --> | kmalloc.c         | --> | slab.c         |
+| demo, timings  |     | size classes,     |     | caches, slabs, |
++----------------+     | large blocks      |     | debug checks   |
+                       +-------------------+     +----------------+
+                                |                        |
+                                v                        v
+                              +----------------------------+
+                              | page.c   mmap, aligned     |
+                              +----------------------------+
+```
+
+- **`src/page.c`**: the only code that asks the system for memory: `mmap` regions aligned to any power of two, by mapping extra and trimming.
+- **`src/slab.c`**: caches and slabs. A slab is 16 KiB aligned to 16 KiB, so an object's slab header is found by clearing the low bits of its address. Free objects form a list through their own memory. Slabs move between full, partial, and empty lists; empty slabs are kept until the cache is shrunk.
+- **`src/kmalloc.c`**: `kmalloc`/`kfree` on nine power-of-two caches (8 to 2048 bytes), with larger blocks mapped directly.
+- **`src/main.c`**: `slab_demo`, a workload on `malloc` and on a cache, statistics, and demonstrations of the debug checks.
 
 ## Memory Layout
 
-[This is a mandatory section. Use a text-based diagram (ASCII) to show:
-- Pointer relationships
-- Data structure padding
-- Segment usage (stack, heap, etc.)
-- Memory alignment considerations
+A cache owns slabs on three lists. Each slab holds its own header, then a color offset, then equal object slots:
 
-Example format:
+```text
+slab_cache_t "conn"                 one slab: 16 KiB, aligned to 16 KiB
++-----------+                       +-------------------------------+ 0x...0000
+| full    --+--> [slab] <-> [slab]  | slab_t (304 B)                |
+| partial --+--> [slab]             |   magic, inuse, cache         |
+| empty   --+--> [slab]             |   prev, next   (list links)   |
+| stride    |                       |   free -------------------+   |
+| per_slab  |                       |   objects ---------+      |   |
+| colors    |                       |   used[32] bitmap  |      |   |
+| ctor/dtor |                       +--------------------|------|---+
+| lock      |                       | color (0..n x 64 B)|      |   |
++-----------+                       +--------------------v------|---+
+                                    | obj 0 (allocated)         |   |
+                                    +---------------------------v---+
+                                    | obj 1 (free) link -----+      |
+                                    +------------------------|------+
+                                    | obj 2 (allocated)      |      |
+                                    +------------------------v------+
+                                    | obj 3 (free) link --> NULL    |
+                                    | ...                           |
+                                    | unused leftover               |
+                                    +-------------------------------+ 0x...4000
 ```
-+------------------+
-| Stack Frame      |
-| - local vars     |
-| - return addr    |
-+------------------+
-| Heap             |
-| - malloc'd data  |
-+------------------+
+
+One object slot, depending on the cache's options:
+
+```text
+| object (size, rounded to 8) | red zone (8, SLAB_REDZONE) | free link (8, ctor or SLAB_POISON) | pad |
 ```
-]
+
+A plain cache stores the free link in the first bytes of each free object and needs no space beyond the object itself. A large `kmalloc` block is pages aligned to 16 KiB with a 64-byte header holding its own magic number, so `kfree` can tell the two apart by masking the pointer.
 
 ## How it Works
 
-[Step-by-step walkthrough of the primary logic flow. For example:
-- "From Socket Listen to Request Handle"
-- "From Input Parsing to Output Generation"
-- "From Memory Allocation to Deallocation"
-
-Break down the flow into clear, numbered steps that explain the educational core of the system.]
+1. **Create**: `slab_cache_create` computes the slot layout, objects per slab, and colors, and allocates the cache struct from the cache of caches.
+2. **Allocate**: take the first free object of a partial slab, else an empty one, else map a new slab, construct all its objects, and thread them onto its free list.
+3. **Free**: mask the pointer to find the slab header, validate it (magic, cache, object boundary, bitmap), check the red zone, poison if asked, push the object onto the free list, and move the slab between lists.
+4. **Shrink**: release every empty slab, running destructors.
+5. **kmalloc**: round the size up to a power of two and allocate from that class's cache; map large blocks directly.
 
 ## Building and Testing
 
-Requires a C11 compiler and `make` (CI runs on Ubuntu). `scripts/setup.sh`
-installs the other tools at the versions CI uses, or use the Dockerfile:
-`make docker-check`, or open the repository in a dev container.
+Linux (also builds on other POSIX systems with `mmap` and pthreads). Requires a C11 compiler and `make`.
 
 ```bash
-make build                # ./app
-make test                 # unit tests: every tests/test_*.c is one program
-make test-one T=example   # one unit test
-make integration-test     # tests/integration.sh against the built program
-make check                # format-check, cppcheck, unit and integration tests
-make sanitize             # tests under AddressSanitizer and UBSan
-make valgrind             # tests and the program under valgrind
-make coverage             # build with --coverage and write .gcov files
-make docker-check         # check and sanitize inside the Dockerfile's image
+make build                     # ./slab_demo
+./slab_demo                    # workload, statistics
+./slab_demo -b u               # use after free, caught by poisoning (also -b o, -b d)
+make test                      # unit tests (pages, caches, kmalloc)
+make test-one T=slab           # one unit test
+make integration-test          # slab_demo end to end
+make check                     # format-check, cppcheck, unit and integration tests
+make sanitize                  # everything under ASan and UBSan
+make valgrind                  # everything under valgrind
+make docker-check              # check and sanitize inside the Dockerfile's image
 ```
 
-Run `make check` before every pull request. Formatting uses clang-format
-18.1.8 (`pipx install clang-format==18.1.8`), the version CI pins, with the
-rules in `.clang-format`.
+Formatting uses clang-format 18.1.8 (`pipx install clang-format==18.1.8`), the version CI pins.
 
-CI (`.github/workflows/ci.yml`) runs clang-format and cppcheck, builds and
-tests with gcc and clang, runs the tests under ASan and UBSan and under
-valgrind, and runs `make docker-check`. `security.yml` runs CodeQL.
-`rust-ci.yml` runs `cargo fmt`, `clippy`, and `cargo test` when the
-repository has a `Cargo.toml`.
+## Documentation
 
----
+The guide in [docs/](docs/README.md) explains the code chapter by chapter:
 
-<!--
-Template notes: delete this comment block in your repository.
+1. [Why Object Caches](docs/01_why_object_caches.md)
+2. [Getting Pages](docs/02_getting_pages.md)
+3. [Anatomy of a Slab](docs/03_anatomy_of_a_slab.md)
+4. [Allocating and Freeing](docs/04_allocating_and_freeing.md)
+5. [Constructed Objects](docs/05_constructed_objects.md)
+6. [Slab Coloring](docs/06_slab_coloring.md)
+7. [The Cache of Caches](docs/07_the_cache_of_caches.md)
+8. [kmalloc](docs/08_kmalloc.md)
+9. [Catching Bugs](docs/09_catching_bugs.md)
+10. [Testing and Next Steps](docs/10_testing_and_next_steps.md)
 
-Starting a new guide from this template:
-1. Replace src/example.c, src/main.c, include/example.h, and
-   tests/test_example.c with your code. Set TARGET in the Makefile.
-2. Fill in every section above. "Memory Layout" is mandatory.
-3. Write chapters as docs/NN_snake_case_title.md and list them in
-   docs/README.md under "## Part N: ..." headings. The website reads that
-   file to build the guide's roadmap.
-4. For a Rust project, add Cargo.toml and delete ci.yml if there is no C.
-5. Add the repository name to website/config/repos.ts to publish it.
+## Limitations
 
-A guide is done when:
-- `make check`, `make sanitize`, and `make valgrind` pass in CI.
-- Tests fail when the code is wrong: they assert, they cover error paths,
-  and an end-to-end test runs the real program.
-- Every chapter points to the source file it explains, and the code shown
-  in a chapter matches the code in src/.
-- The README describes only commands and features that exist.
--->
+Objects up to 2 KiB per cache. One mutex per cache, no per-CPU caches. Empty slabs are released only by `slab_cache_shrink`. It sits beside the system `malloc` rather than replacing it.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
