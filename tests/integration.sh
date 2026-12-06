@@ -11,7 +11,7 @@ failures=0
 OUT=$(mktemp)
 trap 'rm -f "$OUT"' EXIT
 
-# expect_line DESC TEXT: the last run's output contains TEXT as a line part.
+# expect DESC TEXT: the last run's output contains TEXT.
 expect() {
     if grep -qF -- "$2" "$OUT"; then
         echo "ok:   $1"
@@ -35,6 +35,7 @@ expect_status() {
 # except the one holding the caches themselves.
 "$@" "$APP" -n 20000 -r 3 > "$OUT" 2>&1
 expect_status "workload" $? 0
+sed 's/^/      /' "$OUT"
 expect "all objects freed" "objects in use: 0 (60000 allocs, 60000 frees)"
 expect "constructed objects kept in one slab list" "slabs: 0 full, 0 partial"
 expect "kmalloc size classes" "kmalloc: 1 B gets 8 B, 98 B gets 128 B"
