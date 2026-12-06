@@ -65,7 +65,7 @@ pthread_mutex_lock(&c->lock);
 if (c->in_use > 0) {
     report(c, "cache destroyed with objects in use", NULL);
 }
-/* release every slab on every list */
+...release every slab on every list...
 pthread_mutex_unlock(&c->lock);
 pthread_mutex_destroy(&c->lock);
 slab_free(&g_cache_cache, c);
