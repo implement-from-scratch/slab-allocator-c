@@ -1,5 +1,3 @@
 # Header Files
 
-This directory contains header files for C/C++ projects.
-
-Place your header files (`.h`, `.hpp`) here.
+One header per file in `src/` except `main.c`. Each declares the module's interface with comments on what every function promises: alignment, thread safety, and what is reported as an error.
