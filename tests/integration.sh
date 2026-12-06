@@ -37,7 +37,8 @@ expect_status() {
 expect_status "workload" $? 0
 sed 's/^/      /' "$OUT"
 expect "all objects freed" "objects in use: 0 (60000 allocs, 60000 frees)"
-expect "constructed objects kept in one slab list" "slabs: 0 full, 0 partial"
+expect "emptied slabs are kept between rounds" "(323 created, 0 released)"
+expect "shrink gives them back" "shrink released 323 slab(s)"
 expect "kmalloc size classes" "kmalloc: 1 B gets 8 B, 98 B gets 128 B"
 expect "only the cache of caches stays mapped" "mapped after cleanup: 16 KiB"
 

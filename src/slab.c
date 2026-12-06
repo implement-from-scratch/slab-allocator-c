@@ -443,13 +443,8 @@ void slab_free(slab_cache_t *c, void *obj)
     relist(c, s, from);
     c->in_use--;
     c->frees++;
-
-    /* Keep one empty slab, so a program that allocates and frees one object
-     * over and over does not map and unmap a slab each time. Release any
-     * beyond that. */
-    if (s->inuse == 0 && c->empty.count > 1) {
-        release(c, s);
-    }
+    /* An empty slab is kept, objects still constructed, for the next burst
+     * of allocations. slab_cache_shrink gives empty slabs back. */
     pthread_mutex_unlock(&c->lock);
 }
 

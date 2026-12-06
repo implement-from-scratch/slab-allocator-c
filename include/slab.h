@@ -63,7 +63,9 @@ void *slab_alloc(slab_cache_t *cache);
  * cache, and (with SLAB_REDZONE) writes past the end of the object. */
 void slab_free(slab_cache_t *cache, void *obj);
 
-/* Releases every empty slab back to the system. Returns how many. */
+/* Releases every empty slab back to the system. Returns how many. Freeing
+ * objects never releases slabs by itself: empty slabs stay in the cache,
+ * with their objects constructed, until this is called. */
 size_t slab_cache_shrink(slab_cache_t *cache);
 
 /* The cache that owns obj, or NULL if obj's slab header is not a slab's.

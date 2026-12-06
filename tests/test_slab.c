@@ -81,15 +81,18 @@ static void test_alloc_free_and_lists(void)
     CHECK(again == objs[3]);
     CHECK(stats(c).slabs_created == 2);
 
-    /* Emptying both slabs keeps one empty slab and releases the other. */
+    /* Emptied slabs stay in the cache until it is shrunk. */
     for (size_t i = 0; i < 2 * per; i++) {
         slab_free(c, objs[i]);
     }
     s = stats(c);
     CHECK(s.objects_in_use == 0 && s.slabs_full == 0 && s.slabs_partial == 0);
-    CHECK(s.slabs_empty == 1 && s.slabs_released == 1);
-    CHECK(slab_cache_shrink(c) == 1);
-    CHECK(stats(c).slabs_empty == 0);
+    CHECK(s.slabs_empty == 2 && s.slabs_released == 0);
+    void *reused = slab_alloc(c); /* comes from an empty slab, no new one */
+    CHECK(stats(c).slabs_created == 2);
+    slab_free(c, reused);
+    CHECK(slab_cache_shrink(c) == 2);
+    CHECK(stats(c).slabs_empty == 0 && stats(c).slabs_released == 2);
     slab_cache_destroy(c);
 }
 
